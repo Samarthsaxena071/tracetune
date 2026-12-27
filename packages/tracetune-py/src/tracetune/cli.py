@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import sys
@@ -213,7 +214,11 @@ def main(argv: list[str] | None = None) -> int:
             # shuts down, which prints "Exception ignored ... BrokenPipeError" and exits with 120.
             # Flushing here (also on argparse's SystemExit, e.g. --version) surfaces it in this handler.
             sys.stdout.flush()
-    except BrokenPipeError:
+    except OSError as e:
+        # Windows reports a closed pipe as EINVAL with no file name, not as BrokenPipeError.
+        windows_pipe = sys.platform == "win32" and e.errno == errno.EINVAL and e.filename is None
+        if not (isinstance(e, BrokenPipeError) or windows_pipe):
+            raise
         # The reader closed early (for example `tracetune build ... | head`). Exit quietly.
         # Point stdout at /dev/null so the final flush at shutdown cannot fail either.
         try:
